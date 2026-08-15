@@ -12,7 +12,7 @@ predicts the track countours, diameter and length for a given etching duration.
 
 The work is published in the article
 [A unified model for etched-track formation in CR-39 detectors using amorphous
-track structure theory](docs/RadMeas_paper.pdf)
+track structure theory](https://doi.org/10.1016/j.radmeas.2026.107726)
 by Jeppe Brage Christensen.
 
 > **Note** - due to its dependency on
@@ -29,7 +29,12 @@ Cite as
 @article{christensen2026unified,
   title={A unified model for etched-track formation in CR-39 detectors using amorphous track structure theory},
   author={Christensen, Jeppe Brage},
-  journal={SSRN preprint http://dx.doi.org/10.2139/ssrn.6469212},
+  doi = {https://doi.org/10.1016/j.radmeas.2026.107726},
+  journal = {Radiation Measurements},
+  volume = {196},
+  pages = {107726},
+  year = {2026},
+  issn = {1350-4487}
   year={2026}
 }
 ```
@@ -74,7 +79,7 @@ The simulation follows the same physics chain as the real experiment:
 
 ```bash
 # clone the repository
-git clone <repo-url>/tracketch
+git clone <repo-url>/jbrage/tracketch
 cd tracketch
 
 # create a virtual environment and install; change "all" to "numba" or "cpp"
