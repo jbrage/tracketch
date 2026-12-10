@@ -6,27 +6,19 @@
             "affiliation": "Paul Scherrer Institute (PSI)"
         }
     ],
-    "title": "tracketch: A Python package for simulating the response of solid-state nuclear track detectors",
-    "version": "1.0.0",
+    "title": "tracketch: etched ion tracks in CR-39 nuclear track detectors",
+    "version": "2.0.0",
     "access_right": "open",
     "related_identifiers": [
         {
             "scheme": "doi",
-            "identifier": "10.2139/ssrn.6469212",
+            "identifier": "10.1016/j.radmeas.2026.107726",
             "relation": "isSupplementTo",
             "resource_type": "publication-article"
         }
     ],
-    "keywords": [
-        "CR-39",
-        "nuclear track detectors",
-        "ion beam dosimetry",
-        "python"
-    ],
+    "keywords": ["CR-39", "nuclear track detectors", "track etching", "track structure theory", "python"],
     "license": "mit",
     "upload_type": "software",
-    "language": "eng",
-    "communities": [
-        {"identifier": "simulation-software"}
-    ]
+    "language": "eng"
 }

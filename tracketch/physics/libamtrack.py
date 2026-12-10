@@ -7,9 +7,9 @@ caller.
 """
 
 import numpy as np
-import pyamtrack.libAT as libam
 
-from tracketch.utils import load_config
+from tracketch.physics import _libat as libam
+from tracketch.utils import read_config
 
 
 # -- material helpers -------------------------------------------------
@@ -130,7 +130,7 @@ def RDD_libamtrack_Gy(
     ValueError
         If *RDD_name* is not defined in the configuration.
     """
-    cfg_libam = load_config("cfg_libamtrack.yaml")
+    cfg_libam = read_config("cfg_libamtrack.yaml")
     if RDD_name not in cfg_libam:
         raise ValueError(
             f"RDD model '{RDD_name}' not defined. "
@@ -146,11 +146,15 @@ def RDD_libamtrack_Gy(
     er_model_no = libam.AT_ERModels[cfg_RDD_model["ER_model"]].value
 
     core_m = (core_nm if core_nm is not None else cfg_RDD_model["a0_nm"]) * 1e-9
-    rdd_parameters = [
-        cfg_RDD_model["r_min_m"],
-        core_m,
-        cfg_RDD_model["d_min_Gy"],
-    ]
+    # libamtrack's parameter list is model specific: [a0] for Geiss, [r_min, d_min] for the
+    # point models, [r_min, a0, d_min] for the extended-target models.  Passing three to a
+    # one-parameter model handed Geiss r_min as its core radius.
+    n_par = libam.AT_RDD_number_of_parameters(rdd_model_no)
+    rdd_parameters = {
+        1: [core_m],
+        2: [cfg_RDD_model["r_min_m"], cfg_RDD_model["d_min_Gy"]],
+        3: [cfg_RDD_model["r_min_m"], core_m, cfg_RDD_model["d_min_Gy"]],
+    }[n_par]
 
     result_dose_Gy_tmp = [0.0] * len(r_m)
     libam.AT_D_RDD_Gy(
@@ -168,61 +172,6 @@ def RDD_libamtrack_Gy(
     RDD_Gy = np.array(result_dose_Gy_tmp)
     RDD_Gy[RDD_Gy * 0.1 < cfg_RDD_model["d_min_Gy"]] = np.nan
     return RDD_Gy
-
-
-# -- energy after slab ------------------------------------------------
-
-
-def get_energy_after_slab_MeV_um_libam(
-    E_initial_MeV_u: float,
-    particle_name: str,
-    slab_thickness_um: float,
-    material_name: str,
-) -> float:
-    """Residual energy after traversing a slab, computed via libamtrack.
-
-    Only works for materials defined in libamtrack (``"Liquid, Water"``
-    or ``"PMMA"``).
-
-    Parameters
-    ----------
-    E_initial_MeV_u : float
-        Incident energy in MeV/u.
-    particle_name : str
-        Ion species.
-    slab_thickness_um : float
-        Slab thickness in um.
-    material_name : str
-        ``"Liquid, Water"`` or ``"PMMA"``.
-
-    Returns
-    -------
-    float
-        Energy after the slab in MeV/u.
-
-    Raises
-    ------
-    ValueError
-        If *material_name* is not supported.
-    """
-    if material_name not in ("Liquid, Water", "PMMA"):
-        raise ValueError(
-            f"material_name must be 'Liquid, Water' or 'PMMA', got '{material_name}'"
-        )
-
-    particle_no = libam.AT_particle_no_from_particle_name_single(particle_name)
-    material_no = libam.AT_material_number_from_name(material_name)
-    slab_thickness_m = slab_thickness_um * 1e-6
-
-    energy_out = [0]
-    libam.AT_CSDA_energy_after_slab_E_MeV_u_multi(
-        p_E_initial_MeV_u=[E_initial_MeV_u],
-        p_particle_no=[particle_no],
-        p_material_no=material_no,
-        p_slab_thickness_m=slab_thickness_m,
-        p_E_final_MeV_u=energy_out,
-    )
-    return energy_out[0]
 
 
 # -- CSDA range -------------------------------------------------------

@@ -19,8 +19,34 @@ materials:
   # name, density (g/cm3)
   CR39: 
     density_g_cm3: 1.31
+    # The radiation chemistry behind the bond-scission model (tracketch.models.scission).
+    # Bond yields: fit to the infrared cross sections of Barillon and Yamauchi.
+    ethers_per_kg: !!float 2.20e24      # one ether per monomer, C12H18O7
+    D_ether_Gy: !!float 2.87e6           # best value
+    D_ether_range_Gy: [!!float 1.6e6, !!float 3.7e6]   # what the fit allows; the band takes half-way to each end
+    D_carbonate_Gy: !!float 6.9e6
+    D_ethylene_Gy: !!float 7.4e6
+    D_ether_law:                         # D_ether(L) = A (L / keV um^-1)^p
+      A_Gy: !!float 0.938e6
+      p: 0.280
+    # ln(V / V_b) = y dC_OH, Yamada et al., Radiat. Meas. 191 (2026) 107584 (gamma, BARYOTRAK)
+    y_kg_mol: 5.98
+    y_err_kg_mol: 0.45                   # the band's sigma: half the spread +-0.9 between that and our reading of their figures (check 1)
   water: 
     density_g_cm3: 1.00
+
+# The etches of the measured data the models are checked against
+etches:
+  Doerschel:
+    detector: TASTRAK
+    etchant: 7.25 N NaOH at 70 C, TU Dresden
+    V_b_um_h: 1.73
+    V_b_err_um_h: 0.05                   # Doerschel et al. (2003)
+  PSI:
+    detector: TASTRAK
+    etchant: 6.25 M NaOH at 85 C, the PSI protocol
+    V_b_um_h: 4.59                       # 13.0 um removed in the protocol's time
+    t_min: 170                           # 2 h 50 min
 
 # particle names
 particles:

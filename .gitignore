@@ -1,42 +1,7 @@
-# Byte-compiled / optimized / DLL files
 __pycache__/
-*.py[codz]
-*$py.class
-
-# C extensions
-*.so
-
-# Distribution / packaging
+*.py[cod]
+*.egg-info/
 build/
 dist/
-*.egg-info/
-*.egg
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.coverage
-.coverage.*
-.pytest_cache/
-
-# Sphinx documentation
+.venv/
 docs/_build/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# Environments
-.env
-.venv
-
-# Ruff
-.ruff_cache/
-
-# VS Code
-.vscode/
-
-# Archive
-._archive/

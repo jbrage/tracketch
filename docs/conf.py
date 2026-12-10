@@ -11,7 +11,7 @@ project = "tracketch"
 author = "Jeppe Brage Christensen"
 author_email = "jeppe.christensen@psi.ch"
 institute = "Paul Scherrer Institute (PSI)"
-release = "1.0.0"
+release = "2.0.0"
 
 extensions = [
     "sphinx.ext.autodoc",
@@ -21,12 +21,8 @@ extensions = [
     "sphinx.ext.intersphinx",
 ]
 
-# GitHub Pages builds import the package directly from the repository root.
-# Mock native or platform-specific dependencies so autodoc can run in CI.
-autodoc_mock_imports = ["numba", "pyamtrack", "skfmm"]
-
 templates_path = ["_templates"]
-exclude_patterns = ["_build", "publication"]
+exclude_patterns = ["_build"]
 
 html_theme = "sphinx_rtd_theme"
 html_static_path = ["_static"]

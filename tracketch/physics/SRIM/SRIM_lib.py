@@ -15,7 +15,7 @@ _SRIM_STOPPING_ALIAS: dict[str, str] = {"2H": "1H", "3H": "1H"}
 _SRIM_ALIAS_MASS_NUMBER: dict[str, int] = {"2H": 2, "3H": 3}
 _SRIM_SOURCE_MASS_NUMBER: dict[str, int] = {"1H": 1}
 
-_active_bragg_correction: int = 0
+_active_bragg_correction: int = 0   # the reference set, no compound correction (SRIM.md)
 
 
 def _interp1d_with_tuple_fill(*args, **kwargs) -> interp1d:
@@ -137,6 +137,17 @@ def get_SRIM_df(particle_name: str, material_name: str | None = None) -> pd.Data
     SRIM_particle_df = pd.read_csv(
         get_SRIM_df_folder() / f"SRIM_{srim_particle}_df.csv"
     )
+    if _active_bragg_correction != 0:
+        # A variant made to a lower top energy than the reference set (bragg_10 stops at
+        # 1 GeV total energy) is extended above its ceiling with the reference rows: the
+        # compound correction is zero there, the two sets agree to 0.1 % above 1 MeV/u.
+        ref = pd.read_csv(get_SRIM_df_folder(0) / f"SRIM_{srim_particle}_df.csv")
+        parts = []
+        for mat, grp in SRIM_particle_df.groupby("material", sort=False):
+            top = grp["Energy_MeV"].max()
+            extra = ref[(ref["material"] == mat) & (ref["Energy_MeV"] > top)]
+            parts.append(pd.concat([grp, extra], ignore_index=True))
+        SRIM_particle_df = pd.concat(parts, ignore_index=True)
 
     if particle_name in _SRIM_STOPPING_ALIAS:
         source_name = _SRIM_STOPPING_ALIAS[particle_name]
@@ -177,9 +188,9 @@ def convert_SRIM_output_to_df(
 ) -> pd.DataFrame:
     """Parse a raw SRIM `.dat` output file into a tidy DataFrame."""
     cfg = load_SRIM_cfg()
-    density = cfg["materials"][material_name]["density_g_cm3"]
+    density_g_cm3 = cfg["materials"][material_name]["density_g_cm3"]
     expected_units = cfg["SRIM_LET_units"]
-    LET_unit_conversion = density * 100
+    LET_unit_conversion = density_g_cm3 * 100
 
     SRIM_filename = Path(SRIM_folder) / f"{material_name}_{particle_name}.dat"
 
@@ -207,15 +218,15 @@ def convert_SRIM_output_to_df(
             energy_MeV = float(items[0]) * energy_factors[items[1]]
             LET_keV_um = float(items[2]) * LET_unit_conversion
             CSDA_um = convert_SRIM_distance_to_um(items[5], items[4])
-            long_strag = convert_SRIM_distance_to_um(items[7], items[6])
-            lat_strag = convert_SRIM_distance_to_um(items[9], items[8])
+            long_strag_um = convert_SRIM_distance_to_um(items[7], items[6])
+            lat_strag_um = convert_SRIM_distance_to_um(items[9], items[8])
             rows.append(
                 {
                     "Energy_MeV": energy_MeV,
                     "LET_keV_um": LET_keV_um,
                     "CSDA_um": CSDA_um,
-                    "longitudinal_straggling_um": long_strag,
-                    "lateral_straggling_um": lat_strag,
+                    "longitudinal_straggling_um": long_strag_um,
+                    "lateral_straggling_um": lat_strag_um,
                 }
             )
 
@@ -264,7 +275,7 @@ def generate_SRIM_dfs(
             df = convert_SRIM_output_to_df(particle_name, material_name, raw_folder)
             df["Energy_MeV_u"] = (
                 df["Energy_MeV"]
-                .apply(lambda x: convert_MeV_to_MeV_u(x, particle_name))
+                .apply(lambda x_MeV: convert_MeV_to_MeV_u(x_MeV, particle_name))
                 .round(5)
             )
             output_df = pd.concat([output_df, df], ignore_index=True)

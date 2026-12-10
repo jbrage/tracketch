@@ -14,10 +14,8 @@ from functools import lru_cache
 from scipy.interpolate import interp1d
 from scipy.ndimage import gaussian_filter1d
 
-import pyamtrack.libAT as libam
-
 from tracketch.physics.libamtrack import RDD_libamtrack_Gy
-from tracketch.utils import load_config
+from tracketch.utils import load_config, read_config
 from tracketch.physics.SRIM.SRIM_lib import (
     SRIM_MeV_u_to_LET,
     get_SRIM_df,
@@ -69,8 +67,8 @@ def get_LET_keV_um(
         SRIM_obj = SRIM_MeV_u_to_LET(
             particle_name=particle_name, material_name=material_name
         )
-        result = SRIM_obj(energy_MeV_u)
-        return float(result) if np.ndim(result) == 0 else result
+        LET_keV_um = SRIM_obj(energy_MeV_u)
+        return float(LET_keV_um) if np.ndim(LET_keV_um) == 0 else LET_keV_um
 
     elif source == "libamtrack":
         from tracketch.physics.libamtrack import get_LET_keV_um_libam
@@ -93,10 +91,10 @@ def get_LET_keV_um(
             [
                 get_LET_keV_um_libam(
                     particle_name=particle_name,
-                    E_MeV_u=E,
+                    E_MeV_u=E_MeV_u,
                     density_g_cm3=density_g_cm3,
                 )
-                for E in energy_MeV_u
+                for E_MeV_u in energy_MeV_u
             ]
         )
 
@@ -154,12 +152,12 @@ def get_RDD_Gy(
     ndarray
         Dose in Gy at each radius.
     """
-    cfg_RDD_model = load_config("cfg_libamtrack.yaml")[RDD_name]
+    cfg_RDD_model = read_config("cfg_libamtrack.yaml")[RDD_name]
 
     # 1: density-scale the radii
-    density_target = get_material_config()[material_name]["density_g_cm3"]
-    density_water = 1.0
-    range_correction = density_target / density_water
+    density_target_g_cm3 = get_material_config()[material_name]["density_g_cm3"]
+    density_water_g_cm3 = 1.0
+    range_correction = density_target_g_cm3 / density_water_g_cm3
     density_adjusted_r_m = r_m.copy() * range_correction
 
     RDD_Gy = RDD_libamtrack_Gy(
@@ -173,45 +171,53 @@ def get_RDD_Gy(
     if normalise_to_LET is None:
         normalise_to_LET = cfg_RDD_model["LET_normalised"]
 
-    # 2: dose correction for changed integration domain
-    water_density_kg_m3 = 1e3
-    integral_water = RDD_integral(r_m, RDD_Gy) * water_density_kg_m3
-    integral_adjusted = RDD_integral(density_adjusted_r_m, RDD_Gy) * water_density_kg_m3
-    if integral_water > 0:
-        RDD_Gy *= integral_adjusted / integral_water
+    # 2: dose correction for the compressed radial scale.
+    #
+    # The profile is D_target(r) = k * D_water(rho * r).  Requiring the radial
+    # integral to carry the target LET,
+    #
+    #     int D_target(r) * rho_target * 2*pi*r dr = LET_target,
+    #
+    # and substituting u = rho * r gives k = rho * SPR.  Step 3 supplies the
+    # SPR, so exactly one factor of rho belongs here.  (Taking the ratio of the
+    # two radial integrals instead yields rho^2, since the integrand carries an
+    # explicit r as well as dr -- that was the earlier form of this correction
+    # and it over-scaled every non-LET-normalised profile by rho.)
+    RDD_Gy *= range_correction
 
     # 3: stopping-power ratio
-    LET_water = get_LET_keV_um(
+    LET_water_keV_um = get_LET_keV_um(
         energy_MeV_u=E_MeV_u,
         particle_name=particle_name,
         material_name="water",
         source=LET_source,
     )
-    LET_target = get_LET_keV_um(
+    LET_target_keV_um = get_LET_keV_um(
         energy_MeV_u=E_MeV_u,
         particle_name=particle_name,
         material_name=material_name,
         source=LET_source,
     )
-    spr = LET_target / LET_water
+    spr = LET_target_keV_um / LET_water_keV_um
     RDD_Gy *= spr
 
     if verbose:
         print(
-            f"\nTarget: {material_name} (density {density_target} g/cm^3)\n"
+            f"\nTarget: {material_name} (density {density_target_g_cm3} g/cm^3)\n"
             f"  Range correction: {range_correction:.3f}\n"
             f"  SPR:              {spr:.3f}\n"
-            f"  LET ({LET_source}):      {LET_target:.2f} keV/um"
+            f"  LET ({LET_source}):      {LET_target_keV_um:.2f} keV/um"
         )
 
     # 4: LET normalisation
     if normalise_to_LET:
-        integral = RDD_integral(r_m, RDD_Gy) * water_density_kg_m3
-        norm = LET_target / integral if integral > 0 else 1.0
+        target_density_kg_m3 = density_target_g_cm3 * 1e3
+        integral_keV_um = RDD_integral(r_m, RDD_Gy) * target_density_kg_m3
+        norm = LET_target_keV_um / integral_keV_um if integral_keV_um > 0 else 1.0
         RDD_Gy *= norm
         if verbose:
             print(
-                f"  LET (integral):   {integral:.2f} keV/um\n"
+                f"  LET (integral):   {integral_keV_um:.2f} keV/um\n"
                 f"  Norm factor:      {norm:.3f}"
             )
 
@@ -290,10 +296,10 @@ def get_CSDA_um(
     if source == "SRIM":
         from tracketch.physics.SRIM.SRIM_lib import SRIM_MeV_u_to_CSDA_um
 
-        result = SRIM_MeV_u_to_CSDA_um(
+        CSDA_um = SRIM_MeV_u_to_CSDA_um(
             particle_name=particle_name, material_name=material_name
         )(energy_MeV_u)
-        return float(result) if np.ndim(result) == 0 else result
+        return float(CSDA_um) if np.ndim(CSDA_um) == 0 else CSDA_um
 
     elif source == "libamtrack":
         from tracketch.physics.libamtrack import get_CSDA_range_um_libam
@@ -304,21 +310,21 @@ def get_CSDA_um(
                 f"Material '{material_name}' not in config. "
                 f"Available: {list(materials)}"
             )
-        density = materials[material_name]["density_g_cm3"]
+        density_g_cm3 = materials[material_name]["density_g_cm3"]
         if isinstance(energy_MeV_u, (float, int)):
             return get_CSDA_range_um_libam(
                 particle_name=particle_name,
                 E_MeV_u=energy_MeV_u,
-                density_g_cm3=density,
+                density_g_cm3=density_g_cm3,
             )
         return np.array(
             [
                 get_CSDA_range_um_libam(
                     particle_name=particle_name,
-                    E_MeV_u=E,
-                    density_g_cm3=density,
+                    E_MeV_u=E_MeV_u,
+                    density_g_cm3=density_g_cm3,
                 )
-                for E in energy_MeV_u
+                for E_MeV_u in energy_MeV_u
             ]
         )
 
@@ -331,42 +337,47 @@ def get_CSDA_um(
 # -- energy conversions -----------------------------------------------
 
 
+def mass_number(particle_name: str) -> int:
+    """The mass number in an ion's name, e.g. 7 for ``"7Li"``."""
+    return int("".join(ch for ch in particle_name if ch.isdigit()))
+
+
 def convert_MeV_to_MeV_u(Energy_MeV: float, particle_name: str) -> float:
-    """Convert total kinetic energy (MeV) to energy per nucleon (MeV/u).
+    """Convert total kinetic energy (MeV) to energy per nucleon (MeV/u): the total over the
+    ion's mass number, the convention of the SRIM tables and of every model here.
 
     Parameters
     ----------
     Energy_MeV : float
         Total kinetic energy in MeV.
     particle_name : str
-        Ion species identifier.
+        Ion species identifier, its mass number first, e.g. ``"7Li"``.
 
     Returns
     -------
     float
         Energy in MeV/u.
     """
-    p_no = libam.AT_particle_no_from_particle_name_single(particle_name)
-    return float(libam.AT_E_MeV_u_from_E_MeV(Energy_MeV, p_no))
+    return Energy_MeV / mass_number(particle_name)
 
 
 def convert_MeV_u_to_MeV(Energy_MeV_u: float, particle_name: str) -> float:
-    """Convert energy per nucleon (MeV/u) to total kinetic energy (MeV).
+    """Convert energy per nucleon (MeV/u) to total kinetic energy (MeV): times the ion's mass
+    number.
 
     Parameters
     ----------
     Energy_MeV_u : float
         Energy in MeV per nucleon.
     particle_name : str
-        Ion species identifier.
+        Ion species identifier, its mass number first, e.g. ``"7Li"``.
 
     Returns
     -------
     float
         Total kinetic energy in MeV.
     """
-    p_no = libam.AT_particle_no_from_particle_name_single(particle_name)
-    return float(libam.AT_E_MeV_from_E_MeV_u(Energy_MeV_u, p_no))
+    return Energy_MeV_u * mass_number(particle_name)
 
 
 # -- energy loss through slabs ----------------------------------------
@@ -407,14 +418,14 @@ def get_energy_after_slab_MeV_u(
     step_size_um = slab_thickness_um / n_steps
 
     for _ in range(n_steps):
-        LET = get_LET_keV_um(
+        LET_keV_um = get_LET_keV_um(
             energy_MeV_u=E_initial_MeV_u,
             particle_name=particle_name,
             material_name=material_name,
             source=source,
         )
         E_MeV = convert_MeV_u_to_MeV(E_initial_MeV_u, particle_name)
-        E_MeV -= LET * step_size_um * 1e-3  # keV -> MeV
+        E_MeV -= LET_keV_um * step_size_um * 1e-3  # keV -> MeV
 
         if E_MeV <= 0:
             return 0.0
@@ -480,10 +491,10 @@ def get_dose_map_Gy(
 
     # B: deduplicate -- many z-slices can share the same energy (e.g. beyond
     # the Bragg peak where energy=0, or at the surface before significant loss)
-    rounded = np.round(energy_MeV_u_array, decimals=4)
-    unique_energies, inverse_idx = np.unique(rounded, return_inverse=True)
-    active_mask = unique_energies > 0
-    active_energies = unique_energies[active_mask]
+    rounded_MeV_u = np.round(energy_MeV_u_array, decimals=4)
+    unique_energies_MeV_u, inverse_idx = np.unique(rounded_MeV_u, return_inverse=True)
+    active_mask = unique_energies_MeV_u > 0
+    active_energies_MeV_u = unique_energies_MeV_u[active_mask]
 
     _kwargs = dict(
         particle_name=particle_name,
@@ -495,65 +506,16 @@ def get_dose_map_Gy(
         verbose=verbose,
     )
 
-    rdd_lookup = np.zeros((len(unique_energies), len(r_m)))
+    rdd_lookup_Gy = np.zeros((len(unique_energies_MeV_u), len(r_m)))
 
     if active_mask.any():
         # C: evaluate RDD for each unique active energy in parallel
-        rdds = Parallel(n_jobs=n_jobs, backend="loky")(
-            delayed(get_RDD_Gy)(r_m, float(E), **_kwargs) for E in active_energies
+        rdds_Gy = Parallel(n_jobs=n_jobs, backend="loky")(
+            delayed(get_RDD_Gy)(r_m, float(E_MeV_u), **_kwargs) for E_MeV_u in active_energies_MeV_u
         )
-        rdd_lookup[active_mask] = np.array(rdds)
+        rdd_lookup_Gy[active_mask] = np.array(rdds_Gy)
 
-    return rdd_lookup[inverse_idx]
-
-
-# -- core averaging ---------------------------------------------------
-
-
-def get_mean_core_value(
-    metric_map: np.ndarray,
-    r_um: np.ndarray,
-    core_r_threshold_um: float = 1e-1,
-    min_core_r_um: float = 1e-3,
-) -> np.ndarray:
-    """Average a map over the track core (small-*r* region) at each depth.
-
-    Parameters
-    ----------
-    metric_map : ndarray, shape (n_z, n_r)
-        Dose or etch-rate map.
-    r_um : ndarray, shape (n_r,)
-        Radial coordinates in um.
-    core_r_threshold_um : float
-        Outer boundary of the core region in um.
-    min_core_r_um : float
-        Inner boundary of the core region in um.
-
-    Returns
-    -------
-    ndarray, shape (n_z,)
-        Mean value within the core at each depth.  ``nan`` where no valid
-        data exists.
-    """
-    if min_core_r_um >= core_r_threshold_um:
-        core_r_threshold_um = min_core_r_um * 2
-
-    idx_core = np.where((r_um <= core_r_threshold_um) & (r_um >= min_core_r_um))[0]
-    if len(idx_core) == 0:
-        idx_core = np.array([0])
-
-    result = np.full(metric_map.shape[0], np.nan)
-    non_nan_rows = ~np.all(np.isnan(metric_map), axis=1)
-
-    if np.any(non_nan_rows) and len(idx_core) > 0:
-        core_slice = metric_map[non_nan_rows][:, idx_core]
-        has_valid = ~np.all(np.isnan(core_slice), axis=1)
-        if np.any(has_valid):
-            core_result = np.full(len(core_slice), np.nan)
-            core_result[has_valid] = np.nanmean(core_slice[has_valid], axis=1)
-            result[non_nan_rows] = core_result
-
-    return result
+    return rdd_lookup_Gy[inverse_idx]
 
 
 # -- range straggling -------------------------------------------------
@@ -686,42 +648,42 @@ def get_LET_energy_profile(
         _csda_inv = SRIM_CSDA_um_to_MeV_u(particle_name, material_name)
         _let_interp = SRIM_MeV_u_to_LET(particle_name, material_name)
 
-        R0 = float(_csda_fwd(energy_MeV_u))
-        remaining = np.maximum(R0 - dz_um_list, 0.0)
-        energy_arr = np.asarray(_csda_inv(remaining), dtype=float)
-        LET_arr = np.asarray(_let_interp(energy_arr), dtype=float)
+        R0_um = float(_csda_fwd(energy_MeV_u))
+        remaining_um = np.maximum(R0_um - dz_um_list, 0.0)
+        energy_arr_MeV_u = np.asarray(_csda_inv(remaining_um), dtype=float)
+        LET_arr_keV_um = np.asarray(_let_interp(energy_arr_MeV_u), dtype=float)
 
         # zero out depths at or beyond the CSDA stopping point
-        stopped = dz_um_list >= R0
-        energy_arr[stopped] = 0.0
-        LET_arr[stopped] = 0.0
+        stopped = dz_um_list >= R0_um
+        energy_arr_MeV_u[stopped] = 0.0
+        LET_arr_keV_um[stopped] = 0.0
 
     else:
         # libamtrack: iterative stepping (source-agnostic fallback)
-        dz_spacing = dz_um_list[1] - dz_um_list[0]
+        dz_spacing_um = dz_um_list[1] - dz_um_list[0]
 
-        energy_arr = np.zeros_like(dz_um_list)
-        LET_arr = np.zeros_like(dz_um_list)
-        current_energy = energy_MeV_u
+        energy_arr_MeV_u = np.zeros_like(dz_um_list)
+        LET_arr_keV_um = np.zeros_like(dz_um_list)
+        current_energy_MeV_u = energy_MeV_u
 
         for i in range(len(dz_um_list)):
-            LET = get_LET_keV_um(
-                energy_MeV_u=current_energy,
+            LET_keV_um = get_LET_keV_um(
+                energy_MeV_u=current_energy_MeV_u,
                 particle_name=particle_name,
                 material_name=material_name,
                 source=source,
             )
-            LET_arr[i] = LET
-            energy_arr[i] = current_energy
+            LET_arr_keV_um[i] = LET_keV_um
+            energy_arr_MeV_u[i] = current_energy_MeV_u
 
-            current_energy = get_energy_after_slab_MeV_u(
-                E_initial_MeV_u=current_energy,
+            current_energy_MeV_u = get_energy_after_slab_MeV_u(
+                E_initial_MeV_u=current_energy_MeV_u,
                 particle_name=particle_name,
-                slab_thickness_um=dz_spacing,
+                slab_thickness_um=dz_spacing_um,
                 material_name=material_name,
                 source=source,
             )
-            if current_energy <= 0:
+            if current_energy_MeV_u <= 0:
                 break
 
     if range_straggling:
@@ -730,127 +692,17 @@ def get_LET_energy_profile(
             particle_name,
             material_name,
         )
-        LET_arr = apply_range_straggling(
+        LET_arr_keV_um = apply_range_straggling(
             dz_um_list,
-            LET_arr,
+            LET_arr_keV_um,
             straggling_um,
             n_straggling_sigma,
         )
-        energy_arr = apply_range_straggling(
+        energy_arr_MeV_u = apply_range_straggling(
             dz_um_list,
-            energy_arr,
+            energy_arr_MeV_u,
             straggling_um,
             n_straggling_sigma,
         )
 
-    return energy_arr, LET_arr
-
-
-# -- dose probability density -----------------------------------------
-
-
-def get_f_dose_distribution(
-    E_MeV_u: float,
-    particle_name: str,
-    RDD_name: str = "Cucinotta",
-    material_name: str = "CR39",
-    core_nm: float | None = None,
-    LET_source: str = "SRIM",
-    f_cutoff: float = 1e-15,
-    d_min_Gy: float = 1e-5,
-    r_min_m: float = 5e-11,
-    r_max_m: float = 1e-2,
-    npoints: int = 1000,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Compute the local-dose probability density *f(d)* for an ion track.
-
-    The PDF describes the fraction of the track cross-section receiving a
-    local dose between *d* and *d + dd*.  Derived from the RDD by
-    inverting *r(d)* and differentiating the cumulative area fraction.
-
-    Parameters
-    ----------
-    E_MeV_u : float
-        Kinetic energy in MeV/u.
-    particle_name : str
-        Ion species.
-    RDD_name : str
-        RDD model name.
-    material_name : str
-        Target material.
-    core_nm : float or None
-        Core radius override.
-    LET_source : str
-        Stopping-power source.
-    f_cutoff : float
-        Bins where ``f*d < f_cutoff`` are discarded.
-    d_min_Gy : float
-        Minimum dose threshold.
-    r_min_m : float
-        Inner radial sampling bound in metres.
-    r_max_m : float
-        Outer radial sampling bound in metres.
-    npoints : int
-        Number of radial sample points.
-
-    Returns
-    -------
-    f : ndarray
-        Normalised dose PDF in Gy^{-1}.
-    midpoints_Gy : ndarray
-        Dose bin midpoints in Gy.
-    dd_Gy : ndarray
-        Dose bin widths in Gy.
-
-    Raises
-    ------
-    ValueError
-        If too few valid RDD points are found.
-    """
-    r_m = np.logspace(np.log10(r_min_m), np.log10(r_max_m), npoints)
-    d_Gy = get_RDD_Gy(
-        r_m=r_m,
-        E_MeV_u=E_MeV_u,
-        particle_name=particle_name,
-        RDD_name=RDD_name,
-        material_name=material_name,
-        core_nm=core_nm,
-        LET_source=LET_source,
-    )
-
-    valid = np.isfinite(d_Gy) & (d_Gy >= d_min_Gy)
-    r_m, d_Gy = r_m[valid], d_Gy[valid]
-
-    if len(r_m) < 2:
-        raise ValueError(
-            f"Too few valid RDD points for {particle_name} at {E_MeV_u} MeV/u. "
-            "Try increasing r_max_m or decreasing d_min_Gy."
-        )
-
-    r_max_valid = r_m.max()
-
-    # Invert: build r(d) by sorting ascending in dose
-    sort_idx = np.argsort(d_Gy)
-    d_sorted, r_sorted = d_Gy[sort_idx], r_m[sort_idx]
-
-    # Dense log-spaced dose grid
-    d_grid = np.logspace(
-        np.log10(d_sorted.min()), np.log10(d_sorted.max()), npoints * 2
-    )
-    r_interp = np.interp(d_grid, d_sorted, r_sorted)
-
-    # F(d) = 1 - r(d)^2 / r_max^2  =>  f(d) = dF/dd
-    F = 1.0 - r_interp**2 / r_max_valid**2
-    f = np.gradient(F, d_grid)[:-1]
-
-    left, right = d_grid[:-1], d_grid[1:]
-    dd = right - left
-    midpoints = (left + right) * 0.5
-
-    use = (f * midpoints > f_cutoff) & (midpoints > d_min_Gy)
-    f, midpoints, dd = f[use], midpoints[use], dd[use]
-
-    # Normalise: integral f(d) dd = 1
-    f /= np.nansum(f * dd)
-
-    return f, midpoints, dd
+    return energy_arr_MeV_u, LET_arr_keV_um

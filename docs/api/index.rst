@@ -5,8 +5,8 @@ API Reference
    :maxdepth: 2
 
    tracketch
-   simulation
-   etching
+   track
+   scission
+   dose
    physics
-   wavefront
    stopping_power

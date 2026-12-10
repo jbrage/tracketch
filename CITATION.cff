@@ -1,13 +1,24 @@
-cff-version: 1.0.0
-message: "If you use this software, please cite it as below."
+cff-version: 1.2.0
+message: "If you use this software, please cite the article below."
+type: software
+title: "tracketch"
+abstract: "Predicts the etched ion tracks of CR-39 nuclear track detectors, with the bond-scission model and the dose model of the etch rate."
 authors:
-- family-names: Christensen
-  given-names: Jeppe Brage
-orcid: "0000-0002-6894-381X"
-title: "A unified model for etched-track formation in CR-39 detectors using amorphous track structure theory"
-identifiers:
-  - type: doi
-    value: http://dx.doi.org/10.2139/ssrn.6469212
-version: v1.01
-date-released: 2026-05-04
-                                
+  - family-names: Christensen
+    given-names: Jeppe Brage
+    orcid: "https://orcid.org/0000-0002-6894-381X"
+version: 2.0.0
+doi: 10.5281/zenodo.20024480
+license: MIT
+preferred-citation:
+  type: article
+  title: "A unified model for etched-track formation in CR-39 detectors using amorphous track structure theory"
+  authors:
+    - family-names: Christensen
+      given-names: Jeppe Brage
+      orcid: "https://orcid.org/0000-0002-6894-381X"
+  journal: "Radiation Measurements"
+  volume: 196
+  start: 107726
+  year: 2026
+  doi: 10.1016/j.radmeas.2026.107726
