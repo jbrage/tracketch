@@ -11,8 +11,14 @@ the etched pit: its depth, the axes and outline of its opening on the etched sur
 cross-section in the plane of incidence.
 
 <p align="center">
-  <img src="docs/_static/examples/plot_etched_track.png" alt="The opening and the pit of a 4 MeV alpha particle at 40 degrees under each model" width="700">
+  <img src="docs/_static/readme_oblique.png" alt="The pit of a 5.90 MeV alpha particle at 40 degrees after 6.5 and 9.5 h of etching, measured and predicted by the bond-scission model" width="620">
 </p>
+
+<p align="center"><sub>The pit of a 5.90 MeV alpha particle entering TASTRAK at 40°, in the plane of incidence
+after 6.5 and 9.5 h in 7.25 N NaOH at 70 °C: measured by Dörschel et al., <a
+href="https://doi.org/10.1016/S1350-4487(03)00243-9">Radiat. Meas. 37 (2003) 563</a>, and predicted
+by the bond-scission model, with its uncertainty band, fitted to none of these tracks. The arrow is
+the ion's range.</sub></p>
 
 ## Install
 
